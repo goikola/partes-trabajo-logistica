@@ -38,13 +38,15 @@ function safeName(value) {
 function taskLabel(item) {
   return item.task === "Otros" ? (item.taskOther || "Otros") : (item.task || item.route || "");
 }
-function minutesBetween(start, end) {
+const durationFormat = '[<0.416666666666666]"00"[h]:mm;[<4.16666666666666]"0"[h]:mm;[h]:mm';
+
+function excelDuration(start, end) {
   if (!start || !end) return "";
   const [sh, sm] = start.split(":").map(Number);
   const [eh, em] = end.split(":").map(Number);
   let minutes = (eh * 60 + em) - (sh * 60 + sm);
   if (minutes < 0) minutes += 24 * 60;
-  return minutes;
+  return minutes / 1440;
 }
 function serviceDistance(service) {
   return Number(service.endKm || 0) - Number(service.startKm || 0);
@@ -56,9 +58,10 @@ export async function workbookBuffer(records) {
   sheet.columns = [
     ["FECHA", "date", 13], ["TRABAJADOR", "worker", 34], ["LÍNEA", "line", 10],
     ["MATRÍCULA", "vehicle", 18], ["TAREA", "task", 24], ["HORA INICIO", "startTime", 14],
-    ["HORA FIN", "endTime", 14], ["DURACIÓN (MIN)", "duration", 16], ["KM INICIALES", "startKm", 16],
+    ["HORA FIN", "endTime", 14], ["DURACIÓN", "duration", 16], ["KM INICIALES", "startKm", 16],
     ["KM FINALES", "endKm", 16], ["KM REALIZADOS", "distance", 16], ["OBSERVACIONES", "notes", 34]
   ].map(([header, key, width]) => ({ header, key, width }));
+  sheet.getColumn("duration").numFmt = durationFormat;
   sheet.getRow(1).font = { bold: true, color: { argb: "FF111827" } };
   sheet.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF200" } };
   sheet.getRow(1).alignment = { horizontal: "center", vertical: "middle", wrapText: true };
@@ -70,12 +73,12 @@ export async function workbookBuffer(records) {
     const totalKm = services.reduce((sum, service) => sum + serviceDistance(service), 0);
     sheet.addRow({
       date: record.date, worker: record.worker, line: "RESUMEN", vehicle: "", task: taskLabel(record),
-      startTime: record.startTime, endTime: record.endTime, duration: minutesBetween(record.startTime, record.endTime),
+      startTime: record.startTime, endTime: record.endTime, duration: excelDuration(record.startTime, record.endTime),
       startKm: "", endKm: "", distance: totalKm, notes: record.notes || ""
     });
     services.forEach((service, index) => sheet.addRow({
       date: record.date, worker: record.worker, line: index + 1, vehicle: service.vehicle || "", task: taskLabel(service),
-      startTime: service.startTime, endTime: service.endTime, duration: minutesBetween(service.startTime, service.endTime),
+      startTime: service.startTime, endTime: service.endTime, duration: excelDuration(service.startTime, service.endTime),
       startKm: service.startKm, endKm: service.endKm, distance: serviceDistance(service), notes: ""
     }));
   }
